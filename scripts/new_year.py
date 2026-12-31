@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the README art: a New Year's Eve riverbank made of coloured ASCII.
+"""Draws the README art: a New Year's Eve riverbank, half anime, half coloured ASCII.
 
     python scripts/new_year.py            # writes assets/new-year.svg + assets/lanterns.svg
 
@@ -77,7 +77,7 @@ def city(weeks):
     base, rects, cells, lit = WATER // CH, [], [], []
     if weeks:
         top = max(max(map(sum, weeks)), 1)
-        blds = [(12 + i * 3, 3, 1 + round(10 * math.sqrt(sum(w) / top)), w) for i, w in enumerate(weeks)]
+        blds = [(12 + i * 3, 3, 1 + round(8 * math.sqrt(sum(w) / top)), w) for i, w in enumerate(weeks)]
     else:
         blds, x = [], 2
         while x < 184:
@@ -119,7 +119,7 @@ def water():
         while x < COLS:
             n = rnd.randint(1, 3 + int(5 * near))
             if rnd.random() < .42:
-                col = rnd.choice(["#1d3a6e", "#27508a", "#18305e", "#3a6ea8"])
+                col = rnd.choice(["#5a5ac0", "#8a6ad0", "#3f4aa0", "#d080c0"])
                 for i in range(n):
                     layers[y % 3].append((x + i, y, rnd.choice("~~~-"), col))
             x += n + rnd.randint(1, 5)
@@ -128,121 +128,260 @@ def water():
 
 # ---------------------------------------------------------------- the near bank
 class Parts:
-    """Shapes that are emitted as SVG and also rasterised, so ASCII texture can follow them."""
-    S = 2
+    """Cel-shaded shapes, emitted as SVG and also rasterised so ASCII texture can follow them.
+
+    Coordinates are local: `at()` puts the origin on the grass, y up is negative.
+    """
+    S, INK = 2, "#1b1033"
 
     def __init__(self):
         self.svg, self.cols = [], []
         self.im = Image.new("I", (W * self.S, H * self.S), 0)
         self.d = ImageDraw.Draw(self.im)
+        self.at(0)
 
-    def _id(self, c):
-        self.cols.append(c)
-        return len(self.cols), mix(c, "#05060f", .55)
+    def at(self, x, s=1.0, dy=16):
+        self.o = (x, ground(x) + dy, s)
 
-    def ell(self, x, y, rx, ry, c):
-        i, f = self._id(c)
-        self.svg.append(f'<ellipse cx="{x}" cy="{y}" rx="{rx}" ry="{ry}" fill="{f}"/>')
+    def pt(self, x, y):
+        ox, oy, s = self.o
+        return round(ox + x * s, 1), round(oy + y * s, 1)
+
+    def _id(self, c, tex):
+        self.cols.append(c if tex else None)
+        return len(self.cols), mix(c, "#1a1038", .3 if tex else .06)
+
+    def ell(self, x, y, rx, ry, c, tex=True, ink=1.6):
+        (i, f), (x, y), s = self._id(c, tex), self.pt(x, y), self.o[2]
+        rx, ry = rx * s, ry * s
+        line = f' stroke="{self.INK}" stroke-width="{ink}"' if ink else ""
+        self.svg.append(f'<ellipse cx="{x}" cy="{y}" rx="{rx:.1f}" ry="{ry:.1f}" fill="{f}"{line}/>')
         self.d.ellipse([v * self.S for v in (x - rx, y - ry, x + rx, y + ry)], fill=i)
 
-    def poly(self, pts, c):
-        i, f = self._id(c)
-        self.svg.append(f'<path d="M{"L".join(f"{x} {y}" for x, y in pts)}Z" fill="{f}" stroke="{f}" stroke-width="3" stroke-linejoin="round"/>')
+    def poly(self, pts, c, tex=True, ink=1.6):
+        (i, f), pts = self._id(c, tex), [self.pt(*q) for q in pts]
+        self.svg.append(f'<path d="M{"L".join(f"{x} {y}" for x, y in pts)}Z" fill="{f}" stroke="{self.INK if ink else f}" stroke-width="{ink or 1}" stroke-linejoin="round"/>')
         self.d.polygon([(x * self.S, y * self.S) for x, y in pts], fill=i)
 
-    def limb(self, pts, w, c):
-        i, f = self._id(c)
-        self.svg.append(f'<path d="M{"L".join(f"{x} {y}" for x, y in pts)}" fill="none" stroke="{f}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>')
-        self.d.line([(x * self.S, y * self.S) for x, y in pts], fill=i, width=w * self.S, joint="curve")
+    def limb(self, pts, w, c, tex=True, ink=1.6):
+        (i, f), pts, w = self._id(c, tex), [self.pt(*q) for q in pts], w * self.o[2]
+        path = f'<path d="M{"L".join(f"{x} {y}" for x, y in pts)}" fill="none" stroke-linecap="round" stroke-linejoin="round"'
+        if ink:
+            self.svg.append(f'{path} stroke="{self.INK}" stroke-width="{w + 2 * ink:.1f}"/>')
+        self.svg.append(f'{path} stroke="{f}" stroke-width="{w:.1f}"/>')
+        self.d.line([(x * self.S, y * self.S) for x, y in pts], fill=i, width=round(w * self.S), joint="curve")
         for x, y in pts:
             self.d.ellipse([(x - w / 2) * self.S, (y - w / 2) * self.S, (x + w / 2) * self.S, (y + w / 2) * self.S], fill=i)
+
+    def raw(self, x, y, markup):
+        x, y = self.pt(x, y)
+        self.svg.append(f'<g transform="translate({x} {y}) scale({self.o[2]})">{markup}</g>')
 
     def cells(self):
         px, out = self.im.load(), []
         at = lambda x, y: px[int((x * CW + 3) * self.S), int((y * CH + 5) * self.S)] if 0 <= y < ROWS else 0
         for y in range(ROWS):
             for x in range(COLS):
-                if (i := at(x, y)):
-                    c = self.cols[i - 1]
+                if (i := at(x, y)) and (c := self.cols[i - 1]):
                     rim = not at(x, y - 1)              # top edges catch the firework light
-                    out.append((x, y, rnd.choice("@#%&" if rim else "#%*+=:"), mix(c, "#fff1d0", .55) if rim else c))
+                    out.append((x, y, rnd.choice("*+%&" if rim else "#%*+=:"), mix(c, "#fff1f8", .6 if rim else .12)))
         return out
 
 
-SKIN, HAIR = "#a8704f", "#3a2c3f"
+SKIN = "#ffd9c2"
 
 
 def ground(x):
     return BANK + 9 * math.sin(x / 130) + 5 * math.sin(x / 47 + 1)
 
 
-def back_view(p, x, top, legs, hair=HAIR, long=False, lean=0):
-    """Someone sitting on the grass, seen from behind, looking at the sky."""
-    g = ground(x) + 14
-    p.poly([(x - 34, g), (x - 25, g - 15), (x + 25, g - 15), (x + 34, g)], legs)
-    p.poly([(x - 21, g), (x - 25 + lean, g - 50), (x - 13 + lean, g - 63), (x + 13 + lean, g - 63), (x + 25 + lean, g - 50), (x + 21, g)], top)
-    hx = x + lean * 1.5
-    p.limb([(hx, g - 66), (hx, g - 70)], 10, SKIN)
-    p.ell(hx, g - 84, 14, 16, hair)
-    if long:
-        p.poly([(hx - 14, g - 84), (hx + 14, g - 84), (hx + 16, g - 44), (hx - 16, g - 44)], hair)
-    return g
+def shine(p, hair, y=-104):
+    """The zig-zag highlight every anime head is legally required to have."""
+    p.raw(0, y, f'<path d="M-13 3L-9 -1L-7 3L-2 -2L1 2L6 -2L8 3L13 1" fill="none" stroke="{mix(hair, "#ffffff", .65)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>')
+
+
+def spikes(p, hair, nape=True):
+    pts = []
+    for k in range(15):
+        a = math.radians(160 + k * (220 / 14))
+        rad = (30 if k % 2 else 21) + (3 if k in (5, 9) else 0)
+        pts.append((math.cos(a) * rad, -92 + math.sin(a) * rad))
+    pts += [(17, -74), (12, -79), (6, -70), (0, -78), (-6, -70), (-12, -79), (-17, -74)] if nape else [(18, -88), (-18, -88)]
+    p.poly(pts, hair, tex=False)
+
+
+def twintails(p, hair, ribbon):
+    for m in (-1, 1):
+        p.poly([(m * 16, -106), (m * 32, -110), (m * 43, -92), (m * 42, -66), (m * 48, -46), (m * 33, -56), (m * 28, -80), (m * 18, -94)], hair, tex=False)
+        p.poly([(m * 17, -104), (m * 13, -118), (m * 27, -113), (m * 32, -100)], ribbon, tex=False)
+
+
+def bow(p, y, c):
+    p.poly([(0, y), (-19, y - 11), (-19, y + 11)], c)
+    p.poly([(0, y), (19, y - 11), (19, y + 11)], c)
+    p.ell(0, y, 5, 5, mix(c, "#ffffff", .3), tex=False)
+
+
+def face(p, eye, smile="open", blink=0.0, dx=0):
+    """Front view: big glossy eyes that blink, blush, tiny mouth."""
+    p.ell(0, -90, 20, 19, SKIN, tex=False)
+    eyes = "".join(f'<g transform="translate({m*8.5+dx} 0)"><ellipse rx="5" ry="6.6" fill="#241436"/><ellipse cy="1.6" rx="3.8" ry="4.6" fill="{eye}"/>'
+                   f'<circle cx="-1.6" cy="-2.6" r="2" fill="#fff"/><circle cx="1.8" cy="3" r="1.1" fill="#fff"/><path d="M-6 -4.5Q0 -9.5 6 -4.5" fill="none" stroke="#241436" stroke-width="2.2" stroke-linecap="round"/></g>' for m in (-1, 1))
+    lids = "".join(f'<g transform="translate({m*8.5+dx} 0)"><ellipse rx="6.6" ry="8.4" fill="#ffd2bb"/><path d="M-5 1Q0 4.5 5 1" fill="none" stroke="#241436" stroke-width="2" stroke-linecap="round"/></g>' for m in (-1, 1))
+    mouth = {"open": f'<path d="M{dx-4} 8.5H{dx+4}Q{dx} 17 {dx-4} 8.5Z" fill="#c8405a"/>',
+             "cat": f'<path d="M{dx-5} 9Q{dx-2.5} 13 {dx} 9Q{dx+2.5} 13 {dx+5} 9" fill="none" stroke="#8a3048" stroke-width="1.6" stroke-linecap="round"/>'}[smile]
+    blush = "".join(f'<ellipse cx="{m*13.5+dx}" cy="7" rx="4" ry="2.3" fill="#ff7f96" opacity=".65"/>' for m in (-1, 1))
+    p.raw(0, -87, f'{blush}{eyes}<g class="lid" style="animation-delay:{-blink}s">{lids}</g>{mouth}')
+
+
+def bangs(p, hair):
+    p.poly([(-22, -84), (-23, -100), (-13, -113), (2, -116), (15, -111), (23, -99), (22, -84), (17, -96), (12, -89), (8, -98), (2, -90), (-3, -99), (-9, -90), (-14, -98)], hair, tex=False)
+
+
+def seated(p, top, legs):
+    p.poly([(-36, 0), (-27, -16), (27, -16), (36, 0)], legs)
+    p.poly([(-20, -2), (-24, -48), (-13, -64), (13, -64), (24, -48), (20, -2)], top)
+    p.limb([(0, -66), (0, -72)], 9, SKIN, tex=False)
 
 
 def people():
     p = Parts()
-    # 1. two friends, one pointing at the sky
-    g = back_view(p, 180, "#c4574e", "#3d4f86")
-    p.limb([(200, g - 54), (222, g - 76), (236, g - 106)], 9, "#c4574e")
-    p.ell(238, g - 113, 5, 6, SKIN)
-    back_view(p, 268, "#3f9c8c", "#5a4a78", hair="#5a3326", long=True)
-    # 2. a couple leaning on each other
-    g = back_view(p, 470, "#d9a441", "#38507c", lean=5)
-    back_view(p, 522, "#b05a9c", "#40406e", hair="#2f2238", long=True, lean=-6)
-    p.limb([(490, g - 50), (522, g - 38), (546, g - 34)], 10, "#d9a441")
-    # 3. someone shipping code at midnight, in profile
-    x = 735; g = ground(x) + 14
-    p.poly([(x - 20, g), (x - 24, g - 38), (x - 12, g - 60), (x + 8, g - 58), (x + 14, g - 30), (x + 14, g)], "#5b78c9")
-    p.limb([(x, g - 7), (x + 44, g - 26), (x + 62, g - 4)], 15, "#4a4668")
-    p.limb([(x + 2, g - 64), (x + 1, g - 68)], 10, SKIN)
-    p.ell(x + 5, g - 82, 13, 15, SKIN)
-    p.ell(x - 1, g - 86, 14, 14, HAIR)
-    p.limb([(x, g - 50), (x + 18, g - 30), (x + 42, g - 38)], 9, "#5b78c9")
-    p.limb([(x + 34, g - 34), (x + 62, g - 34)], 5, "#ffffff")
-    p.limb([(x + 63, g - 35), (x + 76, g - 66)], 6, "#c8f0ff")
-    laptop = (x + 69, g - 56)
-    # 4. a dog, very calm about all this
-    x = 862; g = ground(x) + 14
-    p.poly([(x - 20, g), (x - 15, g - 28), (x - 1, g - 44), (x + 13, g - 38), (x + 15, g)], "#b98a56")
-    p.ell(x + 7, g - 52, 11, 10, "#b98a56")
-    p.ell(x + 18, g - 49, 8, 5, "#cfa777")
-    p.poly([(x - 4, g - 56), (x - 7, g - 72), (x + 5, g - 61)], "#8a6038")
-    tail = (x - 18, g - 5)
-    # 5. a kid with a sparkler
-    x = 985; g = ground(x) + 14
-    p.limb([(x - 7, g - 26), (x - 9, g - 2)], 10, "#3b4a7c")
-    p.limb([(x + 7, g - 26), (x + 9, g - 2)], 10, "#3b4a7c")
-    p.poly([(x - 13, g - 24), (x - 13, g - 56), (x + 13, g - 56), (x + 13, g - 24)], "#e07a3f")
-    p.limb([(x - 13, g - 52), (x - 25, g - 32)], 8, "#e07a3f")
-    p.limb([(x + 12, g - 52), (x + 28, g - 72)], 8, "#e07a3f")
-    p.ell(x, g - 73, 13, 14, HAIR)
-    p.ell(x, g - 88, 6, 5, "#e0503f")                    # bobble hat
-    p.limb([(x + 30, g - 76), (x + 38, g - 98)], 2, "#c9c9d8")
-    return p, laptop, tail, (x + 39, g - 102)
+    # 1. spiky-haired friend yelling at the sky
+    p.at(150, 1.2)
+    seated(p, "#ff5d73", "#4a5fc0")
+    p.limb([(18, -56), (38, -78), (46, -108)], 9, "#ff5d73")
+    p.ell(48, -114, 6, 6, SKIN, tex=False)
+    p.limb([(-15, -64), (15, -64)], 8, "#ffe27a")                     # scarf, tail in the wind
+    p.raw(-14, -62, f'<g class="scarf"><path d="M0 -4Q-16 -12 -26 -2T-48 -6L-46 6Q-34 12 -24 8T0 5Z" fill="#f5cf62" stroke="{p.INK}" stroke-width="1.5"/></g>')
+    p.ell(0, -92, 20, 20, "#ffb347", tex=False, ink=0)
+    spikes(p, "#ffb347"); shine(p, "#ffb347")
+    # 2. cat-eared friend looking back at whoever is reading this
+    p.at(262, 1.2)
+    p.poly([(-20, -104), (-29, -84), (-31, -30), (-20, -22), (20, -22), (31, -30), (29, -84), (20, -104)], "#7fd8ff", tex=False)
+    seated(p, "#8f7bff", "#3f3a80")
+    p.limb([(-19, -52), (-24, -30), (-6, -20)], 8, "#8f7bff")
+    p.limb([(19, -52), (24, -30), (6, -20)], 8, "#8f7bff")
+    face(p, "#3fb8ff", "cat", 1.2)
+    for m in (-1, 1):
+        p.poly([(m * 6, -110), (m * 19, -130), (m * 23, -102)], "#7fd8ff", tex=False)
+        p.poly([(m * 11, -111), (m * 18, -122), (m * 20, -106)], "#ff9fc4", tex=False, ink=0)
+        p.limb([(m * 21, -96), (m * 25, -72), (m * 22, -52)], 6, "#7fd8ff", tex=False)
+    bangs(p, "#7fd8ff"); shine(p, "#7fd8ff", -108)
+    # 3. a couple in yukata, leaning in
+    p.at(488, 1.2)
+    seated(p, "#3f62c8", "#34509f")
+    p.poly([(-23, -34), (23, -34), (22, -22), (-22, -22)], "#e8e2ff", tex=False)
+    p.o = (p.o[0] + 7, *p.o[1:])
+    p.ell(0, -92, 20, 20, "#5b4b8f", tex=False, ink=0)
+    spikes(p, "#5b4b8f"); shine(p, "#5b4b8f")
+    p.at(549, 1.2)
+    seated(p, "#ff8fc0", "#e070a8")
+    p.poly([(-23, -40), (23, -40), (22, -20), (-22, -20)], "#ffe08a", tex=False)
+    bow(p, -30, "#ff5d8a")
+    p.o = (p.o[0] - 9, *p.o[1:])
+    p.ell(0, -92, 20, 21, "#c86a5a", tex=False)
+    p.ell(3, -118, 11, 10, "#c86a5a", tex=False)                      # bun + hairpin
+    p.raw(3, -118, '<path d="M-16 5L16 -7" stroke="#ffe08a" stroke-width="2.4" stroke-linecap="round"/><g fill="#ff7ab0"><circle cx="16" cy="-10" r="4"/><circle cx="20" cy="-5" r="4"/><circle cx="13" cy="-4" r="4"/></g><circle cx="16.5" cy="-6.5" r="2" fill="#fff3b0"/>')
+    shine(p, "#c86a5a", -100)
+    # 4. the coder: headphones on, still shipping
+    p.at(745, 1.2)
+    p.poly([(-38, 0), (-30, -17), (30, -17), (38, 0)], "#3a3f78")
+    p.poly([(-20, -12), (-24, -48), (-12, -64), (12, -64), (24, -48), (20, -12)], "#3ecfb0")
+    p.limb([(0, -64), (0, -74)], 9, SKIN, tex=False)
+    p.ell(0, -92, 21, 20, "#e8ecff", tex=False)
+    face(p, "#b04dff", "open", 2.9)
+    spikes(p, "#e8ecff", nape=False)
+    bangs(p, "#e8ecff"); shine(p, "#9fb0ff", -107)
+    p.raw(0, -92, f'<path d="M-22 0A22 24 0 0 1 22 0" fill="none" stroke="#ff5d8a" stroke-width="5"/><g fill="#ff5d8a" stroke="{p.INK}" stroke-width="1.5"><rect x="-28" y="-8" width="9" height="18" rx="4"/><rect x="19" y="-8" width="9" height="18" rx="4"/></g>')
+    p.limb([(-20, -50), (-27, -28), (-16, -14)], 8, "#3ecfb0")
+    p.limb([(20, -50), (27, -28), (16, -14)], 8, "#3ecfb0")
+    p.poly([(-25, -38), (25, -38), (28, -5), (-28, -5)], "#c9d4f5", tex=False)
+    p.raw(0, -21, '<text class="a" text-anchor="middle" y="5" fill="#5a4bb0" style="font-size:15px;font-weight:bold">&lt;/&gt;</text>')
+    p.at(745, 1.2); laptop = p.pt(0, -58)
+    # 5. shiba
+    p.at(866, 1.15); tail = p.pt(-17, -14)
+    p.poly([(-20, 0), (-19, -24), (-10, -40), (10, -40), (19, -24), (20, 0)], "#f0a050")
+    p.ell(0, -13, 10, 14, "#fff3e2", tex=False, ink=0)
+    for m in (-1, 1):
+        p.poly([(m * 5, -66), (m * 18, -80), (m * 21, -56)], "#f0a050", tex=False)
+        p.ell(m * 8, -2, 6, 4, "#fff3e2", tex=False)
+    p.ell(0, -52, 22, 18, "#f0a050", tex=False)
+    p.ell(-11, -46, 9, 8, "#fff3e2", tex=False, ink=0); p.ell(11, -46, 9, 8, "#fff3e2", tex=False, ink=0); p.ell(0, -44, 9, 8, "#fff3e2", tex=False, ink=0)
+    p.raw(0, -52, '<g fill="none" stroke="#2a1830" stroke-width="2.2" stroke-linecap="round"><path d="M-12 -1Q-8.5 -5.5 -5 -1M5 -1Q8.5 -5.5 12 -1M-4.5 9Q-2 12 0 9Q2 12 4.5 9"/></g><ellipse cy="5" rx="3" ry="2.2" fill="#2a1830"/><g fill="#ff7f96" opacity=".6"><ellipse cx="-14" cy="5" rx="3.5" ry="2"/><ellipse cx="14" cy="5" rx="3.5" ry="2"/></g>')
+    p.limb([(-13, -33), (13, -33)], 5, "#e0405a", tex=False)
+    # 6. twin-tailed kid with a sparkler
+    p.at(985, 1.15)
+    twintails(p, "#ff8fd0", "#ffe27a")
+    for m in (-1, 1):
+        p.limb([(m * 7, -22), (m * 8, -4)], 8, SKIN, tex=False)
+        p.limb([(m * 8, -8), (m * 9, -2)], 9, "#5a4bb0", tex=False)
+    p.poly([(-11, -66), (11, -66), (24, -20), (-24, -20)], "#fff0f8")
+    p.poly([(-13, -66), (13, -66), (8, -52), (0, -57), (-8, -52)], "#4f63d8", tex=False)
+    p.ell(0, -56, 4, 4, "#ff5d73", tex=False)
+    p.limb([(-13, -60), (-27, -44), (-22, -34)], 7, "#fff0f8")
+    p.limb([(13, -60), (30, -66), (40, -82)], 7, "#fff0f8")
+    p.ell(41, -85, 5, 5, SKIN, tex=False)
+    face(p, "#ff4d9a", "open", .3)
+    bangs(p, "#ff8fd0"); shine(p, "#ff8fd0", -108)
+    p.limb([(42, -86), (50, -112)], 2, "#e8e8f8", tex=False, ink=0)
+    return p, laptop, tail, p.pt(51, -116)
+
+
+def scenery():
+    """Mt Fuji, big summer-film clouds and a torii standing in the river."""
+    fuji = ('<path d="M470 400Q640 350 718 268Q730 262 742 266Q756 261 768 268Q850 352 1020 400Z" fill="url(#fuji)"/>'
+            '<path d="M718 268Q730 262 742 266Q756 261 768 268L800 302L786 298L778 314L764 298L750 318L738 299L722 314L712 298L690 300Z" fill="#ffe3f2" opacity=".9"/>')
+    blobs, cells = [], []
+    for cx, cy, k in ((60, 350, 1.25), (330, 378, .8), (1010, 340, 1.15), (640, 392, .6)):
+        for dx, dy, q in ((-95, 26, 30), (-58, 8, 42), (-15, -20, 54), (34, -4, 46), (74, 14, 36), (112, 30, 24)):
+            blobs.append((cx + dx * k, cy + dy * k, q * k))
+    clouds = "".join(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="{q:.0f}"/>' for x, y, q in blobs)
+    clouds = f'<g fill="url(#cloud)">{clouds}</g>'
+    for y in range(24, 40):
+        for x in range(COLS):
+            px, py = x * CW + 3, y * CH + 5
+            v = max(1 - math.hypot(px - a, py - b) / q for a, b, q in blobs)
+            if v > 0 and rnd.random() < .5:
+                cells.append((x, y, rnd.choice("oO0()~" if v < .35 else ".:~"), mix("#ffc9e4", "#8a5ab8", min(1, max(0, (py - 270) / 130)))))
+    torii = """<g id="torii" stroke="#3a1030" stroke-width="1.5"><path d="M326 492L334 404H345L341 492ZM419 492L415 404H426L434 492Z" fill="#d8344e"/><path d="M322 422H438V432H322Z" fill="#e8405a"/><path d="M306 388Q380 402 454 388L450 404Q380 414 310 404Z" fill="#f04a62"/><path d="M302 380Q380 396 458 380L455 389Q380 403 305 389Z" fill="#3a2050"/><path d="M372 407H388V424H372Z" fill="#ffd27a"/></g>"""
+    return fuji, clouds, cells, torii
+
+
+def train():
+    car = "[o o o o o]"
+    s = "=".join([car] * 4) + ">"
+    cells = [(i, 0, ch, "#fff0a8" if ch == "o" else "#9fb4ff") for i, ch in enumerate(s)]
+    return f'<g class="train"><rect x="0" y="0" width="{len(s)*CW}" height="10" fill="#2a2f6a"/>{text(cells)}<rect y="17" width="{len(s)*CW}" height="3" fill="#ffe9a0" opacity=".35"/></g>'
+
+
+def petals(n, w, h, k="pt"):
+    out = ""
+    for i in range(n):
+        x, y = rnd.uniform(.05, 1.25) * w, rnd.uniform(-.1, .55) * h
+        d = rnd.uniform(9, 17)
+        out += (f'<g transform="translate({x:.0f} {y:.0f}) scale({rnd.uniform(.7, 1.4):.2f})"><path class="{k}" style="animation-duration:{d:.1f}s;animation-delay:-{rnd.uniform(0, d):.1f}s" '
+                f'd="M0 0Q6 -6 11 -1L9 1L11 4Q5 7 0 0Z" fill="{rnd.choice(["#ffb7d9", "#ff9ccb", "#ffd9ec"])}"/></g>')
+    return out
+
+
+def bubble(x, y, s, t, c="#5a3a8a"):
+    w = len(s) * 9.2 + 18
+    return (f'<g transform="translate({x} {y})"><g class="say" style="animation-delay:{t}s"><path d="M{-w/2:.0f} -30h{w:.0f}q8 0 8 8v12q0 8 -8 8h{-w/2+8:.0f}l-9 10l-3 -10h{-w/2+4:.0f}q-8 0 -8 -8v-12q0 -8 8 -8z" fill="#fff6fc"/>'
+            f'<text class="a" text-anchor="middle" y="-11" fill="{c}" style="font-size:15px;font-weight:bold">{escape(s)}</text></g></g>')
 
 
 def bank():
     pts = [(x, round(ground(x), 1)) for x in range(0, W + 1, 20)]
-    svg = f'<path d="M0 {H}L{"L".join(f"{x} {y}" for x, y in pts)}L{W} {H}Z" fill="#0a1512"/>'
+    svg = f'<path d="M0 {H}L{"L".join(f"{x} {y}" for x, y in pts)}L{W} {H}Z" fill="#0e2432"/>'
     cells = []
     for x in range(COLS):
         top = int(ground(x * CW) // CH)
         for y in range(top, ROWS):
             d = y - top
             if d == 0:
-                cells.append((x, y, rnd.choice("\\|/,;|'"), rnd.choice(["#5f9a5a", "#7cb56a", "#48804c"])))
+                cells.append((x, y, rnd.choice("\\|/,;|'"), rnd.choice(["#5fd0a0", "#8df0b0", "#3fa890"])))
             elif rnd.random() < .8 - d * .05:
-                cells.append((x, y, rnd.choice("|/\\;:,.\"'"), rnd.choice(["#2f5c3a", "#264c32", "#3a6b42"] if d < 4 else ["#1d3a29", "#183022"])))
+                cells.append((x, y, rnd.choice("|/\\;:,.\"'"), rnd.choice(["#2f7a70", "#276460", "#3f9080"] if d < 4 else ["#1f4c56", "#1a3e4c"])))
             if d > 1 and rnd.random() < .012:
                 cells.pop(); cells.append((x, y, "*", rnd.choice(["#e88aa8", "#f0d070", "#a0b8f0"])))
     return svg, cells
@@ -258,7 +397,7 @@ def tree():
             if abs(x * CW - cx) < 9 + max(0, y - 52) * 2:
                 cells.append((x, y, rnd.choice("|}{|H"), rnd.choice(["#5a4238", "#6e5142", "#453229"])))
     blobs = [(1140, 300, 62, 50), (1090, 345, 48, 36), (1185, 340, 50, 48), (1165, 245, 48, 40), (1120, 385, 40, 24)]
-    svg += [f'<ellipse cx="{x}" cy="{y}" rx="{a}" ry="{b}" fill="#0c1a1a"/>' for x, y, a, b in blobs]
+    svg += [f'<ellipse cx="{x}" cy="{y}" rx="{a}" ry="{b}" fill="#8a3a78"/>' for x, y, a, b in blobs]
     for y in range(ROWS):
         for x in range(COLS):
             v = max(1 - ((x * CW + 3 - a) / c) ** 2 - ((y * CH + 5 - b) / d) ** 2 for a, b, c, d in blobs)
@@ -266,12 +405,12 @@ def tree():
                 if rnd.random() < .05:
                     lights.append((x, y, "o", rnd.choice(["#ffd76a", "#ff7a7a", "#7ae0ff", "#b58aff"])))
                 else:
-                    cells.append((x, y, rnd.choice("&%@*8"), rnd.choice(["#24523f", "#2f6a4a", "#1c4036", "#3c7d55"])))
+                    cells.append((x, y, rnd.choice("&%@*8o"), rnd.choice(["#ff9ccb", "#ffb7d9", "#e878b0", "#ffd9ec"])))
     return "".join(svg), cells, lights
 
 
 # ---------------------------------------------------------------- fireworks
-HUES = {"red": "#ff4d5e", "gold": "#ffc14d", "cyan": "#4de1ff", "violet": "#b07aff",
+HUES = {"red": "#ff4d5e", "gold": "#ffc14d", "cyan": "#4de1ff", "violet": "#cfa6ff",
         "green": "#6dff9e", "pink": "#ff7ad1", "blue": "#6d9bff"}
 
 
@@ -392,14 +531,17 @@ def hero():
     moon = []
     for y in range(ROWS):
         for x in range(COLS):
-            dx, dy = x * CW + 3 - 88, y * CH + 5 - 80
-            if math.hypot(dx, dy) < 42 and math.hypot(dx - 20, dy + 9) > 38:
-                moon.append((x, y, rnd.choice("@O0&"), rnd.choice(["#fff2cc", "#f2dca0", "#ffe9b0"])))
+            dx, dy = x * CW + 3 - 112, y * CH + 5 - 112
+            if (q := math.hypot(dx, dy)) < 76:
+                crater = min(math.hypot(dx - a, dy - b) - c for a, b, c in ((-25, -20, 18), (22, 12, 22), (-18, 34, 12), (30, -36, 10))) < 0
+                if crater or q > 66 or rnd.random() < .35:
+                    moon.append((x, y, rnd.choice("oO0" if crater else ".:+"), "#e8b8d8" if crater else "#fff8e8"))
     rects, bld, blink, streaks = city(weeks)
     waves = water()
     p, laptop, tail, spark = people()
     bank_svg, grass = bank()
     tree_svg, leaves, lights = tree()
+    fuji, clouds, puffs, torii = scenery()
 
     shows = [burst(0.1, 330, 130, "peony", "red", "gold", 1.1), burst(0.9, 820, 105, "willow", "gold", None, 1.15),
              burst(2.0, 565, 170, "ring", "cyan", "pink", 1.05), burst(2.9, 210, 190, "palm", "violet", "pink", 1.1),
@@ -421,7 +563,7 @@ def hero():
         for _ in range(26):
             a, r = rnd.random() * math.tau, rnd.random() ** .7 * 38
             cells.append((int(sx + math.cos(a) * r / CW), int(sy + math.sin(a) * r / CH), "*" if r < 14 else rnd.choice("+x'."), "#fff3c0" if r < 16 else rnd.choice(["#ffc14d", "#ff9a3d"])))
-        sp += f'<g class="s" style="animation-delay:{-k*.12:.2f}s">{text(dedupe(cells))}</g>'
+        sp += f'<g class="s{' s0' * (k == 0)}" style="animation-delay:{-k*.12:.2f}s">{text(dedupe(cells))}</g>'
 
     # paper lanterns drifting up from the river
     fly = ""
@@ -434,17 +576,24 @@ def hero():
     tx, ty = tail
     lx, ly = laptop
     body = f'''<rect width="{W}" height="{H}" fill="url(#sky)"/>
-{"".join(f'<g class="w{i}">{text(s)}</g>' for i, s in enumerate(stars))}{text(moon)}
-{rects}{text(bld)}<g class="w1">{text(blink)}</g>
+{"".join(f'<g class="w{i}">{text(s)}</g>' for i, s in enumerate(stars))}
+<circle cx="112" cy="112" r="190" fill="url(#halo)"/><circle cx="112" cy="112" r="76" fill="#ffe6d8"/>{text(moon)}
+<g class="star"><path d="M0 0L-130 -46" stroke="url(#tailg)" stroke-width="3" stroke-linecap="round"/><circle r="3" fill="#fff"/></g>
+{fuji}<g class="cl">{clouds}{text(puffs)}</g>
+<g opacity=".94">{rects}</g>{text(bld)}<g class="w1">{text(blink)}</g>
 <g clip-path="url(#river)"><rect y="{WATER}" width="{W}" height="{H-WATER}" fill="url(#wat)"/>
 <use href="#show" transform="translate(0 {WATER*1.5:g}) scale(1 -.5)" opacity=".38"/>
-{text(streaks)}{"".join(f'<g class="v{i}">{text(l)}</g>' for i, l in enumerate(waves))}</g>
-{fly}<g id="show">{glow}{fire}</g>
+{text(streaks)}{"".join(f'<g class="v{i}">{text(l)}</g>' for i, l in enumerate(waves))}<use href="#torii" transform="translate(0 984) scale(1 -1)" opacity=".28"/></g>
+<path d="M0 391H{W}" stroke="#171338" stroke-width="4"/>{train()}
+{torii}{fly}<g id="show">{glow}{fire}</g>
 {tree_svg}{text(leaves)}<g class="w0">{text(lights)}</g>
 {bank_svg}{text(grass)}
-<circle cx="{lx-14}" cy="{ly}" r="52" fill="url(#scr)"/><circle class="s2" cx="{spark[0]}" cy="{spark[1]}" r="70" fill="url(#lan)"/>
-<g class="tail" style="transform-origin:{tx}px {ty}px"><path d="M{tx} {ty}q-16 -2 -20 -18" fill="none" stroke="#8a6038" stroke-width="6" stroke-linecap="round"/></g>
-{"".join(p.svg)}{text(p.cells())}{sp}'''
+<circle cx="{lx}" cy="{ly}" r="80" fill="url(#scr)"/><circle class="s2" cx="{spark[0]}" cy="{spark[1]}" r="70" fill="url(#lan)"/>
+<g class="tail" style="transform-origin:{tx}px {ty}px"><g fill="none" stroke-linecap="round"><path d="M{tx} {ty}q-20 0 -20 -15q0 -11 10 -11q8 1 6 8" stroke="#1b1033" stroke-width="13"/><path d="M{tx} {ty}q-20 0 -20 -15q0 -11 10 -11q8 1 6 8" stroke="#e8954a" stroke-width="9.5"/></g></g>
+{"".join(p.svg)}{text(p.cells())}{sp}
+{petals(34, W, H)}
+{bubble(205, 400, "SUGOI!!", 1.2)}{bubble(262, 400, "=^.^=", 7.2)}{bubble(520, 405, "<3 <3", 5, c="#e0407a")}{bubble(745, 400, "git push", 3.2)}{bubble(745, 400, "\\(^o^)/", 11)}{bubble(866, 455, "wan!", 8.4)}{bubble(985, 398, "\\(>w<)/", 11.4)}
+<g class="jp" text-anchor="middle">{"".join(f'<text x="1172" y="{38+i*23}">{ch}</text>' for i, ch in enumerate("謹賀新年"))}</g>'''
     pct = lambda s: f"{s/LOOP*100:.3f}%"
     css = f'''text{{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;white-space:pre}}
 .f,.h{{visibility:hidden;animation:f {LOOP:g}s step-end infinite}}.h{{animation-name:h}}
@@ -457,16 +606,29 @@ def hero():
 .s{{opacity:0;animation:s .48s step-end infinite}}@keyframes s{{0%{{opacity:1}}25%,to{{opacity:0}}}}
 .s2{{animation:w .3s infinite alternate}}
 .l{{animation:l 30s linear infinite}}@keyframes l{{0%{{transform:translate(0,430px);opacity:0}}8%{{opacity:1}}80%{{opacity:.8}}to{{transform:translate(50px,-50px);opacity:0}}}}
+.a{{font-family:ui-monospace,Menlo,Consolas,monospace}}
+.jp text{{font:bold 21px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;fill:#ffe6f3}}
+.lid{{opacity:0;animation:lid 4.6s step-end infinite}}@keyframes lid{{0%{{opacity:1}}3%,to{{opacity:0}}}}
+.scarf{{animation:sc 1.1s ease-in-out infinite alternate}}@keyframes sc{{0%{{transform:rotate(-7deg)}}to{{transform:rotate(9deg) scaleX(1.08)}}}}
+.say{{opacity:0;animation:say {LOOP:g}s infinite}}@keyframes say{{0%{{opacity:0;transform:scale(.3)}}1.5%{{opacity:1;transform:scale(1.12)}}2.5%{{transform:none}}14%{{opacity:1;transform:none}}15.5%,to{{opacity:0;transform:translateY(-8px)}}}}
+.pt{{animation:pt 12s linear infinite}}@keyframes pt{{0%{{transform:none;opacity:0}}10%{{opacity:1}}35%{{transform:translate(-90px,130px) rotate(200deg) scaleY(.5)}}65%{{transform:translate(-150px,270px) rotate(330deg)}}90%{{opacity:.9}}to{{transform:translate(-270px,430px) rotate(620deg) scaleY(.6);opacity:0}}}}
+.train{{animation:tr 24s linear infinite}}@keyframes tr{{0%{{transform:translate(-320px,379px)}}70%,to{{transform:translate(1240px,379px)}}}}
+.star{{opacity:0;animation:st 9s linear infinite}}@keyframes st{{0%{{opacity:0;transform:translate(520px,20px)}}1%{{opacity:1}}7%{{opacity:1}}9%,to{{opacity:0;transform:translate(1010px,193px)}}}}
+.cl{{animation:cl 40s ease-in-out infinite alternate}}@keyframes cl{{0%{{transform:translateX(-22px)}}to{{transform:translateX(26px)}}}}
 .tail{{animation:q .35s ease-in-out infinite alternate}}@keyframes q{{0%{{transform:rotate(-12deg)}}to{{transform:rotate(22deg)}}}}
-@media(prefers-reduced-motion:reduce){{*{{animation:none!important}}.k{{visibility:visible}}.tb{{opacity:0}}.s:last-of-type{{opacity:1}}.l{{transform:translate(0,250px)}}}}
+@media(prefers-reduced-motion:reduce){{*{{animation:none!important}}.k{{visibility:visible}}.train{{transform:translate(500px,379px)}}.tb{{opacity:0}}.s0{{opacity:1}}.l{{transform:translate(0,250px)}}}}
 '''
     css += "".join(f".{k}{{fill:{c}}}" for c, k in COL.items())
-    defs = f'''<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#050614"/><stop offset=".35" stop-color="#0d0f2e"/><stop offset=".59" stop-color="#33204f"/></linearGradient>
-<linearGradient id="wat" x2="0" y2="1"><stop stop-color="#1c1a42"/><stop offset=".6" stop-color="#081026"/></linearGradient>
+    defs = f'''<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0c0d3a"/><stop offset=".3" stop-color="#2a1f6e"/><stop offset=".44" stop-color="#7a3a9c"/><stop offset=".59" stop-color="#ff8fa8"/></linearGradient>
+<linearGradient id="wat" x2="0" y2="1"><stop stop-color="#7a4a9c"/><stop offset=".2" stop-color="#3a2f80"/><stop offset=".6" stop-color="#101a4a"/></linearGradient>
 <radialGradient id="lan"><stop stop-color="#ffa63d" stop-opacity=".45"/><stop offset="1" stop-color="#ffa63d" stop-opacity="0"/></radialGradient>
 <radialGradient id="scr"><stop stop-color="#7ad7ff" stop-opacity=".5"/><stop offset="1" stop-color="#7ad7ff" stop-opacity="0"/></radialGradient>
+<radialGradient id="halo"><stop offset=".35" stop-color="#ffd9ec" stop-opacity=".5"/><stop offset="1" stop-color="#ff9fd0" stop-opacity="0"/></radialGradient>
+<linearGradient id="fuji" x2="0" y2="1"><stop stop-color="#5a3f9c"/><stop offset="1" stop-color="#b8609c"/></linearGradient>
+<linearGradient id="cloud" gradientUnits="userSpaceOnUse" x2="0" y1="270" y2="410"><stop stop-color="#ffb8d8"/><stop offset=".45" stop-color="#c070b8"/><stop offset="1" stop-color="#8a4aa0"/></linearGradient>
+<linearGradient id="tailg" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <clipPath id="river"><path d="M0 {WATER}H{W}V{H}H0z"/></clipPath><clipPath id="all"><rect width="{W}" height="{H}" rx="14"/></clipPath>{grads}'''
-    return svg(W, H, f"Happy New Year {YEAR}: ASCII fireworks over a river, with friends, a couple, a coder, a dog and a kid with a sparkler on the bank", css, defs, body)
+    return svg(W, H, f"Happy New Year {YEAR}: anime-style ASCII fireworks over a river with Mt Fuji and a torii, watched by friends, a couple in yukata, a coder, a shiba and a kid with a sparkler", css, defs, body)
 
 
 def svg(w, h, title, css, defs, body):
@@ -487,7 +649,7 @@ def lanterns():
     for y in range(14, h, 14):
         s = "".join(rnd.choice("~~~-   ") if rnd.random() < .5 else " " for _ in range(98))
         v = [(i * 9 - 30, c) for i, c in enumerate(s) if c != " "]
-        waves += f'<text class="a v{y//14%3}" fill="{rnd.choice(["#1d3a6e","#27508a","#18305e"])}" y="{y}" x="{" ".join(str(i) for i,_ in v)}">{"".join(c for _, c in v)}</text>'
+        waves += f'<text class="a v{y//14%3}" fill="{rnd.choice(["#4a4aa0","#6a5ac0","#3a3a88"])}" y="{y}" x="{" ".join(str(i) for i,_ in v)}">{"".join(c for _, c in v)}</text>'
     items, grads = "", ""
     for i, (name, c) in enumerate(STACK):
         x = 80 + (i % 5) * 160 + rnd.randint(-8, 8)
@@ -504,9 +666,10 @@ def lanterns():
 .b{animation:b 3s ease-in-out infinite alternate}@keyframes b{0%{transform:translateY(-3px) rotate(-1.5deg)}to{transform:translateY(3px) rotate(1.5deg)}}
 .p{animation:p 2.6s ease-in-out infinite alternate}@keyframes p{0%{opacity:.6}}
 .v0,.v1,.v2{animation:v 6s ease-in-out infinite alternate}.v1{animation-duration:8s;animation-direction:alternate-reverse}.v2{animation-delay:-3s}@keyframes v{0%{transform:translateX(-12px)}to{transform:translateX(12px)}}
+.pt{animation:pt 12s linear infinite}@keyframes pt{0%{transform:none;opacity:0}10%{opacity:1}50%{transform:translate(-90px,140px) rotate(260deg) scaleY(.5)}90%{opacity:.9}to{transform:translate(-190px,290px) rotate(560deg);opacity:0}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}'''
-    defs = f'<linearGradient id="wat" x2="0" y2="1"><stop stop-color="#0a1230"/><stop offset="1" stop-color="#070a1c"/></linearGradient><clipPath id="all"><rect width="{w}" height="{h}" rx="12"/></clipPath>{grads}'
-    return svg(w, h, "Tech stack on river lanterns: " + ", ".join(n for n, _ in STACK), css, defs, f'<rect width="{w}" height="{h}" fill="url(#wat)"/>{waves}{items}')
+    defs = f'<linearGradient id="wat" x2="0" y2="1"><stop stop-color="#3a2470"/><stop offset=".5" stop-color="#1c1c58"/><stop offset="1" stop-color="#101440"/></linearGradient><clipPath id="all"><rect width="{w}" height="{h}" rx="12"/></clipPath>{grads}'
+    return svg(w, h, "Tech stack on river lanterns: " + ", ".join(n for n, _ in STACK), css, defs, f'<rect width="{w}" height="{h}" fill="url(#wat)"/>{waves}{items}{petals(16, w, h)}')
 
 
 if __name__ == "__main__":
