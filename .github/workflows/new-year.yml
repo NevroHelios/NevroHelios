@@ -1,0 +1,36 @@
+name: Redraw the riverbank
+
+# Rebuilds the README art so the skyline matches the last 52 weeks of contributions.
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [scripts/new_year.py, .github/workflows/new-year.yml]
+
+concurrency: new-year
+
+jobs:
+  draw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pillow==13.0.0
+      - run: python scripts/new_year.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Commit if anything changed
+        run: |
+          git add assets
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Redraw the riverbank"
+          git push
