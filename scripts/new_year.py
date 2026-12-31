@@ -132,7 +132,7 @@ class Parts:
 
     def _id(self, c, tex):
         self.cols.append(c if tex else None)
-        return len(self.cols), mix(c, "#1a1038", .5 if tex else .4)
+        return len(self.cols), mix(c, "#1a1038", .45 if tex else .28)
 
     def ell(self, x, y, rx, ry, c, tex=True, ink=1.6):
         (i, f), (x, y), s = self._id(c, tex), self.pt(x, y), self.o[2]
@@ -178,108 +178,161 @@ def ground(x):
     return BANK + 9 * math.sin(x / 130) + 5 * math.sin(x / 47 + 1)
 
 
-def shine(p, hair, y=-104):
-    """The zig-zag highlight every anime head is legally required to have."""
-    p.raw(0, y, f'<path d="M-13 3L-9 -1L-7 3L-2 -2L1 2L6 -2L8 3L13 1" fill="none" stroke="{mix(hair, "#ffffff", .65)}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>')
+def mirrored(pts):
+    return [(-x, y) for x, y in pts]
 
 
-def spikes(p, hair, nape=True):
+def legs(p, trousers, boots):
+    for m in (-1, 1):
+        p.limb([(m * 8, -26), (m * 9, -8)], 11, trousers)
+        p.limb([(m * 9, -9), (m * 10, -2)], 12, boots, tex=False)
+
+
+def torso(p, c, skin=SKIN):
+    p.poly([(-13, -66), (13, -66), (23, -56), (16, -22), (-16, -22), (-23, -56)], c)
+    p.limb([(0, -66), (0, -74)], 10, skin, tex=False)
+
+
+def spikes(p, hair, lo=20, hi=26):
+    """Hair from behind: a jagged crown and a jagged nape."""
     pts = []
     for k in range(15):
-        a = math.radians(160 + k * (220 / 14))
-        rad = (30 if k % 2 else 21) + (3 if k in (5, 9) else 0)
-        pts.append((math.cos(a) * rad, -92 + math.sin(a) * rad))
-    pts += [(17, -74), (12, -79), (6, -70), (0, -78), (-6, -70), (-12, -79), (-17, -74)] if nape else [(18, -88), (-18, -88)]
-    p.poly(pts, hair, tex=False)
+        a, rad = math.radians(165 + k * 15), hi if k % 2 else lo
+        pts.append((math.cos(a) * rad, -91 + math.sin(a) * rad))
+    p.poly(pts + [(17, -76), (11, -80), (6, -72), (0, -78), (-6, -72), (-11, -80), (-17, -76)], hair, tex=False)
 
 
-def twintails(p, hair, ribbon):
+def doom(p):
+    p.limb([(16, -58), (33, -68), (39, -84)], 11, "#3fae62")
+    p.limb([(35, -74), (40, -92)], 10, "#c3cad6", tex=False)                    # raised gauntlet
+    p.ell(41, -97, 7, 7, "#d5dbe6", tex=False)
+    p.raw(41, -112, '<g class="s2"><circle r="17" fill="#7dff9a" opacity=".22"/><circle r="9" fill="#a8ffb8" opacity=".6"/><circle r="4" fill="#fff"/></g>')
+    p.poly([(-15, -70), (15, -70), (25, -52), (31, -22), (37, 0), (27, -4), (19, 1), (9, -4), (0, 1), (-9, -4), (-19, 1), (-27, -4), (-37, 0), (-31, -22), (-25, -52)], "#2f9e57")
+    p.raw(0, 0, '<path d="M-9 -60Q-14 -30 -18 -6M9 -60Q14 -30 18 -6M0 -58V-6" fill="none" stroke="#0a2a1a" stroke-width="2" opacity=".6"/>')
+    p.poly([(2, -124), (-13, -113), (-23, -95), (-25, -76), (-17, -64), (0, -58), (17, -64), (25, -76), (23, -95), (14, -112)], "#3cc46c", tex=False)
+    p.raw(0, 0, '<path d="M2 -120Q-4 -92 0 -62M-15 -104Q-19 -86 -14 -68M16 -104Q19 -86 14 -68" fill="none" stroke="#0a2a1a" stroke-width="2" opacity=".55"/>')
     for m in (-1, 1):
-        p.poly([(m * 16, -106), (m * 32, -110), (m * 43, -92), (m * 42, -66), (m * 48, -46), (m * 33, -56), (m * 28, -80), (m * 18, -94)], hair, tex=False)
-        p.poly([(m * 17, -104), (m * 13, -118), (m * 27, -113), (m * 32, -100)], ribbon, tex=False)
+        p.ell(m * 21, -63, 5, 5, "#ffd75e", tex=False)                          # cloak clasps
 
 
-def bow(p, y, c):
-    p.poly([(0, y), (-19, y - 11), (-19, y + 11)], c)
-    p.poly([(0, y), (19, y - 11), (19, y + 11)], c)
-    p.ell(0, y, 5, 5, mix(c, "#ffffff", .3), tex=False)
+def thor(p):
+    legs(p, "#3f4a70", "#c9a24a")
+    p.limb([(15, -60), (40, -68), (52, -88)], 11, "#9aa6bd")
+    p.limb([(53, -84), (53, -116)], 5, "#8a5a38", tex=False)                    # Mjolnir
+    p.poly([(34, -138), (72, -138), (72, -116), (34, -116)], "#c8d0de", tex=False)
+    p.raw(53, -127, '<path d="M-13 -11V11M13 -11V11" stroke="#6a7488" stroke-width="2"/>')
+    p.ell(53, -92, 6, 6, SKIN, tex=False)
+    p.raw(53, -138, '<g class="zap" fill="none" stroke-linejoin="bevel"><path d="M0 0L12 -34L-6 -52L14 -104L-10 -126L16 -190L-4 -214L18 -300" stroke="#8fd0ff" stroke-width="9" opacity=".35"/><path d="M0 0L12 -34L-6 -52L14 -104L-10 -126L16 -190L-4 -214L18 -300M14 -104L38 -138L30 -156M-10 -126L-34 -164" stroke="#f2fbff" stroke-width="2.6"/></g>')
+    p.limb([(-15, -60), (-27, -44), (-26, -28)], 11, "#9aa6bd")
+    p.poly([(-16, -68), (16, -68), (24, -44), (33, -4), (20, -9), (10, -2), (0, -9), (-10, -2), (-20, -9), (-33, -4), (-24, -44)], "#e0303f")
+    p.poly([(-19, -98), (19, -98), (23, -74), (20, -52), (13, -60), (8, -48), (1, -58), (-6, -47), (-12, -59), (-20, -51), (-23, -74)], "#ffd76a", tex=False)
+    p.poly([(-21, -90), (-20, -103), (-12, -113), (0, -117), (12, -113), (20, -103), (21, -90), (0, -86)], "#c8d0de", tex=False)
+    wing = [(18, -92), (22, -108), (42, -130), (39, -117), (46, -115), (37, -106), (41, -101), (28, -94)]
+    p.poly(wing, "#ffffff", tex=False)
+    p.poly(mirrored(wing), "#ffffff", tex=False)
 
 
-def seated(p, top, legs):
-    p.poly([(-36, 0), (-27, -16), (27, -16), (36, 0)], legs)
-    p.poly([(-20, -2), (-24, -48), (-13, -64), (13, -64), (24, -48), (20, -2)], top)
-    p.limb([(0, -66), (0, -72)], 9, SKIN, tex=False)
-
-
-def people():
-    p = Parts()
-    # 1. spiky-haired friend yelling at the sky
-    p.at(150, 1.2)
-    seated(p, "#ff5d73", "#4a5fc0")
-    p.limb([(18, -56), (38, -78), (46, -108)], 9, "#ff5d73")
-    p.ell(48, -114, 6, 6, SKIN, tex=False)
-    p.limb([(-15, -64), (15, -64)], 8, "#ffe27a")                     # scarf, tail in the wind
-    p.raw(-14, -62, f'<g class="scarf"><path d="M0 -4Q-16 -12 -26 -2T-48 -6L-46 6Q-34 12 -24 8T0 5Z" fill="#f5cf62" stroke="{p.INK}" stroke-width="1.5"/></g>')
-    p.ell(0, -92, 20, 20, "#ffb347", tex=False, ink=0)
-    spikes(p, "#ffb347"); shine(p, "#ffb347")
-    # 2. cat-eared friend, hair down to the grass
-    p.at(262, 1.2)
-    seated(p, "#8f7bff", "#3f3a80")
-    p.limb([(-21, -52), (-29, -30), (-24, -8)], 8, "#8f7bff")
-    p.limb([(21, -52), (29, -30), (24, -8)], 8, "#8f7bff")
+def iron_man(p):
+    red, gold = "#e02a35", "#ffc845"
+    for m in (-1, 1):                                                            # boot jets, then armour
+        p.raw(m * 10, 2, '<g class="s2"><path d="M-5 0Q0 34 5 0Z" fill="#6fdcff" opacity=".75"/><path d="M-2.5 0Q0 18 2.5 0Z" fill="#fff"/></g>')
+        p.limb([(m * 8, -26), (m * 9, -16)], 11, gold, tex=False)
+        p.limb([(m * 9, -13), (m * 10, -2)], 12, red, tex=False)
+        p.limb([(m * 19, -58), (m * 31, -46)], 10, gold, tex=False)
+        p.limb([(m * 32, -43), (m * 40, -28)], 11, red, tex=False)
+        p.raw(m * 43, -21, '<g class="s2"><circle r="11" fill="#6fdcff" opacity=".35"/><circle r="4.5" fill="#eaffff"/></g>')
+    torso(p, red, red)
+    p.poly([(-16, -36), (-9, -30), (-9, -22), (-16, -22)], gold, tex=False)
+    p.poly([(16, -36), (9, -30), (9, -22), (16, -22)], gold, tex=False)
+    p.raw(0, -48, '<path d="M0 -14V22M-13 -8L-5 4M13 -8L5 4" stroke="#4a0a18" stroke-width="2" fill="none"/>')
     for m in (-1, 1):
-        p.poly([(m * 5, -108), (m * 19, -130), (m * 22, -100)], "#7fd8ff", tex=False)
-    p.poly([(0, -113), (-14, -109), (-21, -97), (-23, -70), (-25, -30), (-18, -20), (-14, -28), (-8, -15), (-2, -26), (4, -14), (9, -27),
-            (16, -18), (25, -30), (23, -70), (21, -97), (14, -109)], "#7fd8ff", tex=False)
-    shine(p, "#7fd8ff")
-    # 3. a couple in yukata, leaning in
-    p.at(488, 1.2)
-    seated(p, "#3f62c8", "#34509f")
-    p.poly([(-23, -34), (23, -34), (22, -22), (-22, -22)], "#e8e2ff", tex=False)
-    p.o = (p.o[0] + 7, *p.o[1:])
-    p.ell(0, -92, 20, 20, "#5b4b8f", tex=False, ink=0)
-    spikes(p, "#5b4b8f"); shine(p, "#5b4b8f")
-    p.at(549, 1.2)
-    seated(p, "#ff8fc0", "#e070a8")
-    p.poly([(-23, -40), (23, -40), (22, -20), (-22, -20)], "#ffe08a", tex=False)
-    bow(p, -30, "#ff5d8a")
-    p.o = (p.o[0] - 9, *p.o[1:])
-    p.ell(0, -92, 20, 21, "#c86a5a", tex=False)
-    p.ell(3, -118, 11, 10, "#c86a5a", tex=False)                      # bun + hairpin
-    p.raw(3, -118, '<path d="M-16 5L16 -7" stroke="#ffe08a" stroke-width="2.4" stroke-linecap="round"/><g fill="#ff7ab0"><circle cx="16" cy="-10" r="4"/><circle cx="20" cy="-5" r="4"/><circle cx="13" cy="-4" r="4"/></g><circle cx="16.5" cy="-6.5" r="2" fill="#fff3b0"/>')
-    shine(p, "#c86a5a", -100)
-    # 4. the coder: headphones on, laptop out, still shipping
-    p.at(745, 1.2)
-    p.poly([(28, -13), (66, -13), (76, -45), (38, -45)], "#20264a", tex=False)
-    p.raw(0, 0, '<path d="M32 -16H63L71 -42H41Z" fill="#9fe4ff"/><g stroke="#2a4a80" stroke-width="2.2" stroke-linecap="round"><path d="M44 -36H56M42 -31H62M40 -26H50M39 -21H57"/></g>')
-    seated(p, "#3ecfb0", "#3a3f78")
-    p.limb([(20, -50), (33, -30), (42, -13)], 8, "#3ecfb0")
-    p.ell(0, -92, 20, 20, "#e8ecff", tex=False, ink=0)
-    spikes(p, "#e8ecff"); shine(p, "#9fb0ff", -101)
-    p.raw(0, -92, f'<path d="M-22 0A22 24 0 0 1 22 0" fill="none" stroke="#c94a78" stroke-width="5"/><g fill="#c94a78" stroke="{p.INK}" stroke-width="1.5"><rect x="-28" y="-8" width="9" height="18" rx="4"/><rect x="19" y="-8" width="9" height="18" rx="4"/></g>')
-    laptop = p.pt(52, -32)
-    # 5. shiba
-    p.at(866, 1.15); tail = p.pt(0, -14)
+        p.ell(m * 20, -59, 8, 7, red, tex=False)
+    p.poly([(-19, -80), (-20, -98), (-13, -110), (0, -114), (13, -110), (20, -98), (19, -80), (11, -71), (-11, -71)], red, tex=False)
+    p.raw(0, -92, '<path d="M0 -20V4M-14 4H14M-9 4L-7 19M9 4L7 19" stroke="#4a0a18" stroke-width="2" fill="none"/>')
+    for m in (-1, 1):
+        p.ell(m * 20, -89, 3.5, 7, gold, tex=False)
+
+
+def captain(p):
+    blue = "#3f72dc"
+    legs(p, blue, "#a03a34")
+    for m in (-1, 1):
+        p.limb([(m * 19, -58), (m * 30, -42)], 10, blue)
+        p.limb([(m * 31, -40), (m * 27, -24)], 11, "#c23a3a", tex=False)
+    torso(p, blue)
+    for rad, c in ((25, "#e8303c"), (19.5, "#f4f4fa"), (14, "#e8303c"), (9, "#3568d8")):   # the shield, slung on his back
+        p.ell(0, -43, rad, rad, c, tex=False, ink=1.6 if rad == 25 else 0)
+    star = " ".join(f"{math.sin(k*math.pi/5)*(8.6 if k % 2 == 0 else 3.4):.1f},{-math.cos(k*math.pi/5)*(8.6 if k % 2 == 0 else 3.4):.1f}" for k in range(10))
+    p.raw(0, -43, f'<polygon points="{star}" fill="#d8d8ea"/><path d="M-17 -12A21 21 0 0 1 -4 -20" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55" stroke-linecap="round"/>')
+    p.poly([(-19, -80), (-20, -96), (-13, -109), (0, -113), (13, -109), (20, -96), (19, -80), (10, -72), (-10, -72)], blue, tex=False)
+    for m in (-1, 1):
+        p.poly([(m * 16, -92), (m * 27, -106), (m * 25, -98), (m * 29, -96), (m * 20, -87)], "#ffffff", tex=False)
+
+
+def reed(p):
+    """Returns where the far end of that arm got to."""
+    blue, black = "#4aa0f0", "#3a3a52"
+    legs(p, blue, black)
+    arm = [(16 + 104 * t, -57 - 72 * t * t + 17 * math.sin(t * math.tau * 1.25)) for t in (k / 14 for k in range(15))]
+    p.limb(arm, 9, blue, tex=False)
+    p.limb(arm[-2:], 11, black, tex=False)
+    hx, hy = arm[-1]
+    p.ell(hx + 3, hy - 3, 6, 6, black, tex=False)
+    p.limb([(hx + 4, hy - 6), (hx + 9, hy - 28)], 2, "#e8e8f8", tex=False, ink=0)
+    p.limb([(-19, -58), (-29, -42), (-22, -28)], 10, blue)
+    torso(p, blue)
+    p.limb([(-11, -66), (11, -66)], 6, black, tex=False)
+    p.limb([(-15, -25), (15, -25)], 5, black, tex=False)
+    for m in (-1, 1):
+        p.ell(m * 19, -86, 4, 6, SKIN, tex=False)
+    p.poly([(-18, -78), (-20, -96), (-15, -109), (-4, -115), (8, -114), (17, -107), (20, -94), (18, -78), (9, -73), (-9, -73)], "#9a6440", tex=False)
+    for m in (-1, 1):                                                            # the white temples
+        p.poly([(m * 20, -98), (m * 13, -97), (m * 12, -77), (m * 18, -78)], "#ffffff", tex=False, ink=0)
+    return p.pt(hx + 10, hy - 32)
+
+
+def zoro(p):
+    green = "#3f8a5c"
+    legs(p, "#3a4a48", "#3a3440")
+    p.limb([(-19, -58), (-32, -68), (-35, -88)], 10, green)                      # cheers
+    p.limb([(-28, -65), (-34, -72)], 11, "#26222e", tex=False)                    # bandana
+    p.poly([(-42, -97), (-28, -97), (-28, -114), (-32, -119), (-32, -127), (-38, -127), (-38, -119), (-42, -114)], "#f0ead8", tex=False)
+    p.raw(-35, -105, '<text text-anchor="middle" y="4" style="font:bold 11px serif" fill="#8a2a34">\u9152</text>')
+    p.ell(-35, -92, 6, 6, SKIN, tex=False)
+    p.limb([(19, -58), (28, -46), (21, -38)], 10, green)
+    p.poly([(-13, -66), (13, -66), (23, -56), (19, -32), (27, -7), (14, -11), (5, -6), (-5, -11), (-14, -6), (-27, -9), (-19, -32), (-23, -56)], green)
+    p.limb([(0, -66), (0, -74)], 10, SKIN, tex=False)
+    p.poly([(-20, -40), (20, -40), (21, -30), (-21, -30)], "#e0384a", tex=False)
+    for k, c in enumerate(("#f8f8ff", "#e0384a", "#7a5ab0")):                     # three swords
+        dy = k * 9
+        p.limb([(14, -46 + dy), (62, -30 + dy * 1.35)], 5, c, tex=False)
+        p.limb([(4, -49 + dy), (12, -46.5 + dy)], 5, mix(c, "#1a1030", .45), tex=False)
+        p.ell(14, -46 + dy, 2.5, 5, "#ffd75e", tex=False)
+    for m in (-1, 1):
+        p.ell(m * 19, -86, 4, 6, SKIN, tex=False)
+    spikes(p, "#6fd87a", 19, 23)
+    for k in range(3):
+        p.ell(-22 + k * 2.5, -77 + k, 1.3, 4, "#ffd75e", tex=False, ink=.6)
+
+
+def shiba(p):
     p.poly([(-20, 0), (-19, -24), (-10, -40), (10, -40), (19, -24), (20, 0)], "#f0a050")
     for m in (-1, 1):
         p.poly([(m * 5, -66), (m * 18, -80), (m * 21, -56)], "#f0a050", tex=False)
     p.ell(0, -52, 22, 18, "#f0a050", tex=False)
     p.limb([(-13, -33), (13, -33)], 5, "#e0405a", tex=False)
-    # 6. twin-tailed kid with a sparkler
-    p.at(985, 1.15)
-    for m in (-1, 1):
-        p.limb([(m * 7, -22), (m * 8, -4)], 8, SKIN, tex=False)
-        p.limb([(m * 8, -8), (m * 8, -2)], 9, "#5a4bb0", tex=False)
-    p.limb([(13, -60), (30, -66), (40, -82)], 7, "#e8d8f0")
-    p.ell(41, -85, 5, 5, SKIN, tex=False)
-    p.poly([(-11, -66), (11, -66), (24, -20), (-24, -20)], "#e8d8f0")
-    p.limb([(-13, -60), (-25, -44), (-22, -30)], 7, "#e8d8f0")
-    p.poly([(-14, -66), (14, -66), (13, -48), (-13, -48)], "#4f63d8", tex=False)     # sailor collar
-    p.ell(0, -90, 20, 20, "#ff8fd0", tex=False)
-    twintails(p, "#ff8fd0", "#ffe27a")
-    shine(p, "#ff8fd0", -100)
-    p.limb([(42, -86), (50, -112)], 2, "#e8e8f8", tex=False, ink=0)
-    return p, laptop, tail, p.pt(51, -116)
+
+
+def people():
+    p = Parts()
+    p.at(74, 1.35); doom(p)
+    p.at(196, 1.3); thor(p)
+    p.at(515, 1.3, dy=-14); iron_man(p); jets = p.pt(0, 8)
+    p.at(640, 1.35); captain(p)
+    p.at(768, 1.35); spark = reed(p)
+    p.at(868, 1.0); shiba(p); tail = p.pt(0, -14)
+    p.at(1022, 1.35); zoro(p)
+    return p, jets, tail, spark
 
 
 def scenery():
@@ -479,7 +532,7 @@ def hero():
         stars[rnd.randrange(3)].append((x, y, rnd.choice("....''+*"), rnd.choice(["#7f8ac4", "#c9d2ff", "#5a659e", "#ffe6b8"])))
     rects, bld, blink, streaks = city(weeks)
     waves = water()
-    p, laptop, tail, spark = people()
+    p, jets, tail, spark = people()
     bank_svg, grass = bank()
     tree_svg, leaves, lights = tree()
     fuji, clouds, puffs, torii = scenery()
@@ -523,7 +576,7 @@ def hero():
         fly += f'<g transform="translate({x})"><g class="l" style="animation-duration:{dur}s;animation-delay:{delay}s"><circle cx="18" cy="18" r="42" fill="url(#lan)"/>{text(cells)}</g></g>'
 
     tx, ty = tail
-    lx, ly = laptop
+    jx, jy = jets
     body = f'''<rect width="{W}" height="{H}" fill="url(#sky)"/>
 {"".join(f'<g class="w{i}">{text(s)}</g>' for i, s in enumerate(stars))}
 <g class="star"><path d="M0 0L-130 -46" stroke="url(#tailg)" stroke-width="3" stroke-linecap="round"/><circle r="3" fill="#fff"/></g>
@@ -536,7 +589,7 @@ def hero():
 {torii}{fly}<g id="show">{glow}{fire}</g>
 {tree_svg}{text(leaves)}<g class="w0">{text(lights)}</g>
 {bank_svg}{text(grass)}
-<circle cx="{lx}" cy="{ly}" r="80" fill="url(#scr)"/><circle class="s2" cx="{spark[0]}" cy="{spark[1]}" r="70" fill="url(#lan)"/>
+<circle cx="{jx}" cy="{jy}" r="80" fill="url(#scr)"/><circle class="s2" cx="{spark[0]}" cy="{spark[1]}" r="70" fill="url(#lan)"/>
 {"".join(p.svg)}{text(p.cells())}
 <g class="tail" style="transform-origin:{tx}px {ty}px"><g fill="none" stroke-linecap="round"><path d="M{tx} {ty}q-20 0 -20 -15q0 -11 10 -11q8 1 6 8" stroke="#1b1033" stroke-width="13"/><path d="M{tx} {ty}q-20 0 -20 -15q0 -11 10 -11q8 1 6 8" stroke="#a86a4c" stroke-width="9.5"/></g></g>{sp}
 {petals(34, W, H)}
@@ -555,7 +608,7 @@ def hero():
 .l{{animation:l 30s linear infinite}}@keyframes l{{0%{{transform:translate(0,430px);opacity:0}}8%{{opacity:1}}80%{{opacity:.8}}to{{transform:translate(50px,-50px);opacity:0}}}}
 .a{{font-family:ui-monospace,Menlo,Consolas,monospace}}
 .jp text{{font:bold 21px "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;fill:#ffe6f3}}
-.scarf{{animation:sc 1.1s ease-in-out infinite alternate}}@keyframes sc{{0%{{transform:rotate(-7deg)}}to{{transform:rotate(9deg) scaleX(1.08)}}}}
+.zap{{opacity:0;animation:zap 4.5s step-end infinite}}@keyframes zap{{0%{{opacity:1}}2%{{opacity:.2}}4%{{opacity:1}}8%,to{{opacity:0}}}}
 .pt{{animation:pt 12s linear infinite}}@keyframes pt{{0%{{transform:none;opacity:0}}10%{{opacity:1}}35%{{transform:translate(-90px,130px) rotate(200deg) scaleY(.5)}}65%{{transform:translate(-150px,270px) rotate(330deg)}}90%{{opacity:.9}}to{{transform:translate(-270px,430px) rotate(620deg) scaleY(.6);opacity:0}}}}
 .train{{animation:tr 24s linear infinite}}@keyframes tr{{0%{{transform:translate(-320px,379px)}}70%,to{{transform:translate(1240px,379px)}}}}
 .star{{opacity:0;animation:st 9s linear infinite}}@keyframes st{{0%{{opacity:0;transform:translate(520px,20px)}}1%{{opacity:1}}7%{{opacity:1}}9%,to{{opacity:0;transform:translate(1010px,193px)}}}}
@@ -572,7 +625,7 @@ def hero():
 <linearGradient id="cloud" gradientUnits="userSpaceOnUse" x2="0" y1="270" y2="410"><stop stop-color="#4a3068"/><stop offset=".45" stop-color="#2e1f50"/><stop offset="1" stop-color="#24183f"/></linearGradient>
 <linearGradient id="tailg" x1="1" y1="1" x2="0" y2="0"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
 <clipPath id="river"><path d="M0 {WATER}H{W}V{H}H0z"/></clipPath><clipPath id="all"><rect width="{W}" height="{H}" rx="14"/></clipPath>{grads}'''
-    return svg(W, H, f"Happy New Year {YEAR}: anime-style ASCII fireworks over a river with Mt Fuji and a torii, watched from the bank by friends, a couple in yukata, a coder, a shiba and a kid with a sparkler", css, defs, body)
+    return svg(W, H, f"Happy New Year {YEAR}: anime-style ASCII fireworks over a river with Mt Fuji and a torii, watched from the bank by Doctor Doom, Thor, Iron Man, Captain America, Reed Richards, Zoro and a shiba", css, defs, body)
 
 
 def svg(w, h, title, css, defs, body):

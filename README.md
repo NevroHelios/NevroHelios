@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/new-year.svg" width="100%" alt="Animated anime-style ASCII art: fireworks spell out the new year over a dark river with Mt Fuji and a torii gate, while friends, a couple in yukata, a coder, a shiba and a twin-tailed kid with a sparkler watch from the bank" />
+<img src="assets/new-year.svg" width="100%" alt="Animated anime-style ASCII art: fireworks spell out the new year over a dark river with Mt Fuji and a torii gate, while Doctor Doom, Thor, Iron Man, Captain America, Reed Richards, Zoro and a shiba watch from the bank" />
 
 <h1>Hi 👋! My name is Arka</h1>
 
