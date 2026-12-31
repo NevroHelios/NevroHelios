@@ -1,13 +1,13 @@
-name: Redraw the riverbank
+name: Redraw the README art
 
-# Rebuilds the README art so the skyline matches the last 52 weeks of contributions.
+# Refreshes assets/stats.json, then redraws the bento and the contribution skyline from it.
 on:
   schedule:
     - cron: "17 3 * * 1" # Mondays
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [scripts/new_year.py, .github/workflows/new-year.yml]
+    paths: ["scripts/**", .github/workflows/new-year.yml]
 
 concurrency: new-year
 
@@ -23,14 +23,15 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install pillow==13.0.0
-      - run: python scripts/new_year.py
+      - run: python scripts/bento.py # fetches and caches the numbers
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: python scripts/new_year.py
       - name: Commit if anything changed
         run: |
           git add assets
           git diff --cached --quiet && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Redraw the riverbank"
+          git commit -m "Redraw the README art"
           git push
